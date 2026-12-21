@@ -59,8 +59,8 @@ run it by hand with a version to publish the files as a `single-v<version>` rele
 
 ## Upstream threaded build
 
-The default branch is `nnue`, kept as it is upstream. The single-threaded work lives on the
-`single-threaded` branch.
+The default branch, `single-threaded`, holds this fork's work. The `nnue` branch is kept identical
+to upstream, so it can be synced with GitHub's "Sync fork" and then merged into `single-threaded`.
 
 To release a new version of the upstream npm package (upstream maintainers only):
 * Make sure CI passes (update reference bench if required)
