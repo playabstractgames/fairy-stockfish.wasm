@@ -9,6 +9,27 @@ See [fairy-stockfish-nnue-wasm-demo](https://github.com/ianfab/fairy-stockfish-n
 
 For development, see [`src/emscripten/README.md`](src/emscripten/README.md).
 
+## Single-threaded build (this fork)
+
+This fork adds a build without pthreads: `make -C src build ARCH=wasm threads=no embedded_nnue=no`
+(then `make -C src emscripten_copy_files ARCH=wasm threads=no embedded_nnue=no`). It needs no
+`SharedArrayBuffer`, so the page that uses it needs no COOP/COEP headers (which block, for
+example, ad iframes). It runs in a plain Web Worker:
+
+```js
+const engine = new Worker("stockfish-single-worker.js"); // stockfish.js + stockfish.wasm alongside
+engine.onmessage = (e) => console.log(e.data); // one UCI output line per message
+engine.postMessage("uci");
+engine.postMessage("setoption name UCI_Variant value xiangqi");
+engine.postMessage("position startpos");
+engine.postMessage("go movetime 1000");
+```
+
+Limits: `Threads` is fixed at 1, and a search always runs until its own limit, so `stop`,
+`ponderhit` and `go infinite` do not work: use `go movetime`, `go nodes` or `go depth`.
+The [Single-threaded build](.github/workflows/single-threaded.yml) workflow builds and tests it;
+run it by hand with a version to publish the files as a `single-v<version>` release.
+
 Current default branch is `nnue`.
 
 To release a new version:

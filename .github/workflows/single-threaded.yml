@@ -1,0 +1,81 @@
+name: Single-threaded build
+
+# Builds the single-threaded WebAssembly engine (threads=no, no
+# SharedArrayBuffer, so no COOP/COEP headers needed), smoke-tests it in Node and
+# uploads the files. Run it by hand with a version to publish them as a GitHub
+# release tagged single-v<version>.
+on:
+  push:
+    branches: [single-threaded]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version, e.g. 1.0.0 (leave empty to only build)"
+        required: false
+
+env:
+  EMSDK_VERSION: "7.0.5"
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install Emscripten ${{ env.EMSDK_VERSION }}
+        run: |
+          git clone --depth 1 https://github.com/emscripten-core/emsdk.git "$RUNNER_TEMP/emsdk"
+          "$RUNNER_TEMP/emsdk/emsdk" install "$EMSDK_VERSION"
+          "$RUNNER_TEMP/emsdk/emsdk" activate "$EMSDK_VERSION"
+
+      - name: Build
+        run: |
+          source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
+          cd src
+          make -j"$(nproc)" build ARCH=wasm threads=no embedded_nnue=no
+          make emscripten_copy_files ARCH=wasm threads=no embedded_nnue=no
+
+      - name: Smoke test (Node)
+        working-directory: src/emscripten
+        run: node tests/single-smoke.js public
+
+      - name: Collect files
+        run: |
+          mkdir -p dist
+          cd src/emscripten/public
+          cp stockfish.js stockfish.wasm stockfish-single-worker.js AUTHORS Copying.txt ../../../dist/
+          cd ../../../dist
+          sha256sum stockfish.js stockfish.wasm stockfish-single-worker.js > SHA256SUMS
+          cat SHA256SUMS
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fairy-stockfish-single-threaded
+          path: dist/
+
+  release:
+    needs: build
+    if: github.event_name == 'workflow_dispatch' && inputs.version != ''
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: fairy-stockfish-single-threaded
+          path: dist
+
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          gh release create "single-v$VERSION" dist/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "Single-threaded build $VERSION" \
+            --notes "Fairy-Stockfish WebAssembly, single-threaded (no SharedArrayBuffer, no COOP/COEP headers). Built from $GITHUB_SHA with Emscripten $EMSDK_VERSION, threads=no embedded_nnue=no. Source: https://github.com/$GITHUB_REPOSITORY/tree/$GITHUB_SHA"

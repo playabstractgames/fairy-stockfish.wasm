@@ -36,6 +36,36 @@ ThreadPool Threads; // Global object
 /// Thread constructor launches the thread and waits until it goes to sleep
 /// in idle_loop(). Note that 'searching' and 'exit' should be already set.
 
+#ifdef SINGLE_THREADED
+
+/// Single-threaded build (SINGLE_THREADED): there is no OS thread behind a Thread.
+/// start_searching() runs the search to completion in the caller's stack, so
+/// "go" returns only after "bestmove" has been printed. "stop", "ponderhit"
+/// and "go infinite" therefore cannot interrupt a search; use a node, depth or
+/// time limit.
+
+Thread::Thread(size_t n) : idx(n) {
+  searching = false;
+}
+
+Thread::~Thread() {
+  assert(!searching);
+}
+
+void Thread::start_searching() {
+  if (exit)
+      return;
+  searching = true;
+  search();
+  searching = false;
+}
+
+void Thread::wait_for_search_finished() {}
+
+void Thread::idle_loop() {}
+
+#else
+
 Thread::Thread(size_t n) : idx(n), stdThread(&Thread::idle_loop, this) {
 
   wait_for_search_finished();
@@ -52,27 +82,6 @@ Thread::~Thread() {
   exit = true;
   start_searching();
   stdThread.join();
-}
-
-
-/// Thread::clear() reset histories, usually before a new game
-
-void Thread::clear() {
-
-  counterMoves.fill(MOVE_NONE);
-  mainHistory.fill(0);
-  gateHistory.fill(0);
-  lowPlyHistory.fill(0);
-  captureHistory.fill(0);
-
-  for (bool inCheck : { false, true })
-      for (StatsType c : { NoCaptures, Captures })
-      {
-          for (auto& to : continuationHistory[inCheck][c])
-                for (auto& h : to)
-                      h->fill(0);
-          continuationHistory[inCheck][c][NO_PIECE][0]->fill(Search::CounterMovePruneThreshold - 1);
-      }
 }
 
 
@@ -129,6 +138,29 @@ void Thread::idle_loop() {
 
       search();
   }
+}
+
+#endif // SINGLE_THREADED
+
+
+/// Thread::clear() reset histories, usually before a new game
+
+void Thread::clear() {
+
+  counterMoves.fill(MOVE_NONE);
+  mainHistory.fill(0);
+  gateHistory.fill(0);
+  lowPlyHistory.fill(0);
+  captureHistory.fill(0);
+
+  for (bool inCheck : { false, true })
+      for (StatsType c : { NoCaptures, Captures })
+      {
+          for (auto& to : continuationHistory[inCheck][c])
+                for (auto& h : to)
+                      h->fill(0);
+          continuationHistory[inCheck][c][NO_PIECE][0]->fill(Search::CounterMovePruneThreshold - 1);
+      }
 }
 
 /// ThreadPool::set() creates/destroys threads to match the requested number.
